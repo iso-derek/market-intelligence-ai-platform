@@ -67,6 +67,22 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn('articles.csv',z.namelist())
 
 class AppTests(unittest.TestCase):
+    def test_valuation_workspace_shows_both_analyses_with_synthetic_warning(self):
+        from streamlit.testing.v1 import AppTest
+        from valuation import valuation_study
+
+        fixture = Path(__file__).resolve().parents[1] / "data" / "fixtures" / "shiller_monthly_synthetic.csv"
+        with patch.dict(os.environ, {"SHILLER_DATA": str(fixture)}):
+            app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"))
+            app.query_params["workspace"] = "Valuation study"
+            app.run(timeout=30)
+            self.assertFalse(app.exception)
+            self.assertTrue(any("Synthetic demonstration data" in warning.value for warning in app.warning))
+            expected = valuation_study()
+            self.assertIn(f"{expected['cape']['observations']:,}", [metric.value for metric in app.metric])
+            self.assertTrue(any("What this supports" in item.value for item in app.info))
+            self.assertEqual(len(app.dataframe[0].value), 5)
+
     def test_demo_and_irrelevant_query(self):
         from streamlit.testing.v1 import AppTest
         app=AppTest.from_file(str(Path(__file__).resolve().parents[1]/'app.py')).run(timeout=30)

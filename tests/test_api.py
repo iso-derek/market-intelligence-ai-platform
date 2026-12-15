@@ -11,6 +11,7 @@ from pathlib import Path
 _TMP = tempfile.TemporaryDirectory()
 os.environ["MARKET_INTELLIGENCE_DB"] = str(Path(_TMP.name) / "evidence.db")
 os.environ["MARKET_INTELLIGENCE_RUNS"] = str(Path(_TMP.name) / "runs")
+os.environ["SHILLER_DATA"] = str(Path(__file__).resolve().parents[1] / "data" / "fixtures" / "shiller_monthly_synthetic.csv")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -55,6 +56,17 @@ class MarketSignalApiTests(unittest.TestCase):
         self.assertEqual((cpi(before), cpi(after)), (2.9, 3.0))
         self.assertEqual(self.client.get("/api/markets?view=tomorrow").status_code, 400)
         self.assertEqual(self.get("/api/markets/event")["peers"], 2)
+
+    def test_valuation_study_separates_the_two_analyses_and_labels_synthetic_data(self):
+        study = self.get("/api/valuation")
+        self.assertTrue(study["data"]["synthetic"])
+        self.assertEqual(set(study), {"data", "sources", "present_value", "cape"})
+        pv, cape = study["present_value"], study["cape"]
+        self.assertEqual(len(pv["series"]), pv["years"])
+        self.assertIn("Hindsight illustration", pv["assumptions"])
+        self.assertEqual(len(cape["points"]), cape["observations"])
+        self.assertGreater(cape["observations"], 10 * cape["independent_windows"])
+        self.assertIn("non-overlapping decades", cape["conclusion"])
 
     def test_watchlist_neutral_stress_changes_nothing(self):
         data = self.get("/api/watchlist?tickers=ALP,BET")

@@ -43,6 +43,7 @@ from market_data import (FixtureProvider, fundamental_ratios, fundamentals_as_of
 from modelling import generate_market_summary, score_news  # noqa: E402
 from operations import operational_health  # noqa: E402
 from persistence import EvidenceStore  # noqa: E402
+from valuation import valuation_study  # noqa: E402
 from rates_fx import credit_spreads, fx_performance, load_rates_fx, yield_curve  # noqa: E402
 from research_history import comparison_display_frame, compare_workflow_runs, save_workflow_run, workflow_run_history  # noqa: E402
 from research_report import build_reconciled_report, export_report_bundle  # noqa: E402
@@ -359,6 +360,12 @@ def markets(view_key: str = Query("revised", alias="view"), instrument: str = "A
                   "fx": [{"pair": r.instrument, "unit": r.unit, "first": num(r.first_value), "latest": num(r.latest_value),
                           "return": num(r.base_return), "meaning": r.interpretation} for r in fx.itertuples(index=False)]},
     }
+
+
+@app.get("/api/valuation")
+def valuation():
+    """Dividend present-value illustration and CAPE vs later 10-year real returns."""
+    return guarded(valuation_study)
 
 
 @app.get("/api/markets/event")
