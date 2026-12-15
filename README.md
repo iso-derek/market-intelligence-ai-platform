@@ -4,7 +4,7 @@
 
 Market Signal is a macro-markets research lab. It studies how stocks and bonds respond to central-bank decisions, and whether valuation levels have told investors anything about long-run returns. Every data point carries the time it became available, so a study can only use what was knowable on its date.
 
-> Educational and research project. Nothing here is investment advice or a trading signal.
+> Educational and research project. It does not provide investment advice or trading signals. No hosted deployment is claimed. Deployment requires separate approval.
 
 ## Research studies (real data)
 
