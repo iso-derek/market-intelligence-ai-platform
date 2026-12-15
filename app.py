@@ -14,6 +14,7 @@ from evidence import evidence_brief,audit_claims,export_bundle
 from evaluation import evaluate_sentiment,evaluate_sentiment_with_uncertainty
 from persistence import EvidenceStore
 from market_dashboard import render_market_dashboard
+from market_shock_dashboard import render_market_shock_lab
 from valuation_dashboard import render_valuation_study
 from entities import load_entity_registry,resolve_news_entities,resolution_summary
 from events import classify_news_events,link_events_to_entities,evaluate_event_classifier
@@ -28,7 +29,7 @@ st.title('Market Intelligence AI Platform')
 st.caption('Point-in-time finance analytics and source-grounded market research in one auditable workspace.')
 workspace=st.sidebar.radio(
     'Workspace',
-    ['News evidence','Analyst watchlist','Market, macro & fundamentals','Valuation study','Filings corpus','Research workflow','Evidence graph & operations'],
+    ['News evidence','Analyst watchlist','Market, macro & fundamentals','Market Shock Lab','Valuation study','Filings corpus','Research workflow','Evidence graph & operations'],
     key='workspace',
     bind='query-params',
 )
@@ -37,6 +38,9 @@ if workspace=='Analyst watchlist':
     st.stop()
 if workspace=='Market, macro & fundamentals':
     render_market_dashboard()
+    st.stop()
+if workspace=='Market Shock Lab':
+    render_market_shock_lab()
     st.stop()
 if workspace=='Valuation study':
     render_valuation_study()

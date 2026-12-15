@@ -67,6 +67,29 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn('articles.csv',z.namelist())
 
 class AppTests(unittest.TestCase):
+    def test_market_shock_workspace_updates_stock_and_bond_returns(self):
+        from streamlit.testing.v1 import AppTest
+        from market_shock import market_shock
+
+        fixture = Path(__file__).resolve().parents[1] / "data" / "fixtures" / "fomc_market_windows_synthetic.csv"
+        with patch.dict(os.environ, {"MARKET_SHOCK_DATA": str(fixture)}):
+            app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"))
+            app.query_params["workspace"] = "Market Shock Lab"
+            app.run(timeout=30)
+            self.assertFalse(app.exception)
+            self.assertTrue(any("Synthetic demonstration prices" in warning.value for warning in app.warning))
+            expected = market_shock()["points"][-1]
+            self.assertEqual([metric.value for metric in app.metric], [f"{expected['ivv']:+.2%}", f"{expected['ief']:+.2%}"])
+            self.assertEqual(app.dataframe[0].value["Events"].tolist(), [11, 6])
+
+            app.selectbox(key="shock_announcement").select("2022-06-15")
+            app.slider(key="shock_window").set_value(3)
+            app.run(timeout=30)
+            self.assertFalse(app.exception)
+            expected = market_shock("2022-06-15", 3)["points"][-1]
+            self.assertEqual([metric.value for metric in app.metric], [f"{expected['ivv']:+.2%}", f"{expected['ief']:+.2%}"])
+            self.assertIn("Bonds · day +3", app.dataframe[0].value.columns)
+
     def test_valuation_workspace_shows_both_analyses_with_synthetic_warning(self):
         from streamlit.testing.v1 import AppTest
         from valuation import valuation_study
