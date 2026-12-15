@@ -13,6 +13,7 @@ os.environ["MARKET_INTELLIGENCE_DB"] = str(Path(_TMP.name) / "evidence.db")
 os.environ["MARKET_INTELLIGENCE_RUNS"] = str(Path(_TMP.name) / "runs")
 SHOCK_FIXTURE = Path(__file__).resolve().parents[1] / "data" / "fixtures" / "fomc_market_windows_synthetic.csv"
 os.environ["MARKET_SHOCK_DATA"] = str(SHOCK_FIXTURE)
+os.environ["SHILLER_DATA"] = str(Path(__file__).resolve().parents[1] / "data" / "fixtures" / "shiller_monthly_synthetic.csv")
 
 import pandas as pd  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -96,6 +97,17 @@ class MarketSignalApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/markets/shock?announcement=2022-06-16").status_code, 422)
         self.assertEqual(self.client.get("/api/markets/shock?window=0").status_code, 422)
         self.assertEqual(self.client.get("/api/markets/shock?window=6").status_code, 422)
+
+    def test_valuation_study_separates_the_two_analyses_and_labels_synthetic_data(self):
+        study = self.get("/api/valuation")
+        self.assertTrue(study["data"]["synthetic"])
+        self.assertEqual(set(study), {"data", "sources", "present_value", "cape"})
+        pv, cape = study["present_value"], study["cape"]
+        self.assertEqual(len(pv["series"]), pv["years"])
+        self.assertIn("Hindsight illustration", pv["assumptions"])
+        self.assertEqual(len(cape["points"]), cape["observations"])
+        self.assertGreater(cape["observations"], 10 * cape["independent_windows"])
+        self.assertIn("non-overlapping decades", cape["conclusion"])
 
     def test_watchlist_neutral_stress_changes_nothing(self):
         data = self.get("/api/watchlist?tickers=ALP,BET")
