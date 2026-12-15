@@ -41,6 +41,7 @@ from ingestion import FEEDS, fetch_registered_feeds, normalise_news  # noqa: E40
 from market_data import (FixtureProvider, fundamental_ratios, fundamentals_as_of, macro_as_of,  # noqa: E402
                          price_performance, prices_as_of)
 from modelling import generate_market_summary, score_news  # noqa: E402
+from market_shock import DEFAULT_ANNOUNCEMENT, MAX_WINDOW, market_shock  # noqa: E402
 from operations import operational_health  # noqa: E402
 from persistence import EvidenceStore  # noqa: E402
 from rates_fx import credit_spreads, fx_performance, load_rates_fx, yield_curve  # noqa: E402
@@ -370,6 +371,11 @@ def market_event(instrument: str = "ALP", release: Literal["2026-01-06T14:00:00Z
             "window": [{"day": int(r.relative_day), "date": iso(r.date), "instrument": num(r.instrument_return),
                         "benchmark": num(r.benchmark_return), "abnormal": num(r.abnormal_return),
                         "cumulative": num(r.cumulative_abnormal_return)} for r in window.itertuples(index=False)]}
+
+
+@app.get("/api/markets/shock")
+def market_shock_lab(announcement: str = DEFAULT_ANNOUNCEMENT, window: int = Query(MAX_WINDOW, ge=1, le=MAX_WINDOW)):
+    return guarded(market_shock, announcement, window)
 
 
 # ---------------------------------------------------------------- watchlist

@@ -11,7 +11,10 @@ from pathlib import Path
 _TMP = tempfile.TemporaryDirectory()
 os.environ["MARKET_INTELLIGENCE_DB"] = str(Path(_TMP.name) / "evidence.db")
 os.environ["MARKET_INTELLIGENCE_RUNS"] = str(Path(_TMP.name) / "runs")
+SHOCK_FIXTURE = Path(__file__).resolve().parents[1] / "data" / "fixtures" / "fomc_market_windows_synthetic.csv"
+os.environ["MARKET_SHOCK_DATA"] = str(SHOCK_FIXTURE)
 
+import pandas as pd  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from api.main import app  # noqa: E402
@@ -55,6 +58,44 @@ class MarketSignalApiTests(unittest.TestCase):
         self.assertEqual((cpi(before), cpi(after)), (2.9, 3.0))
         self.assertEqual(self.client.get("/api/markets?view=tomorrow").status_code, 400)
         self.assertEqual(self.get("/api/markets/event")["peers"], 2)
+
+    @staticmethod
+    def shock_returns(announcement, session):
+        """Recompute one event's return from the CSV the API is reading."""
+        data = pd.read_csv(SHOCK_FIXTURE, dtype={"announcement_date": str})
+        event = data[data.announcement_date == announcement].set_index("session")
+        return {asset: event.at[session, f"{asset}_index"] / event.at[-1, f"{asset}_index"] - 1 for asset in ("ivv", "ief")}
+
+    def test_market_shock_anchors_returns_to_the_prior_trading_close(self):
+        lab = self.get("/api/markets/shock")
+        self.assertEqual((lab["event"]["date"], lab["event"]["change_bps"]), ("2024-09-18", -50))
+        self.assertTrue(lab["event"]["url"].endswith("monetary20240918a.htm"))
+        self.assertEqual((lab["data"]["kind"], lab["data"]["synthetic"]), ("synthetic", True))
+        self.assertIn("Synthetic", lab["data"]["notice"])
+        self.assertEqual([source["label"] for source in lab["sources"]], ["Fed meeting calendar and statements"])
+        points = {point["session"]: point for point in lab["points"]}
+        self.assertEqual(list(points), list(range(-5, 6)))
+        self.assertEqual((points[-1]["ivv"], points[-1]["ief"]), (0, 0))
+        for session in (0, 5):
+            expected = self.shock_returns("2024-09-18", session)
+            self.assertAlmostEqual(points[session]["ivv"], expected["ivv"], places=12)
+            self.assertAlmostEqual(points[session]["ief"], expected["ief"], places=12)
+        self.assertEqual([(group["label"], group["count"]) for group in lab["comparison"]],
+                         [("Rate hikes", 11), ("Rate cuts", 6)])
+
+    def test_market_shock_window_counts_trading_sessions_and_updates_medians(self):
+        lab = self.get("/api/markets/shock?announcement=2022-06-15&window=3")
+        self.assertEqual(lab["event"]["change_bps"], 75)
+        self.assertEqual(len(lab["points"]), 7)
+        self.assertEqual(lab["points"][-1]["date"], "2022-06-21")
+        events = {event["date"]: event["change_bps"] for event in lab["events"]}
+        hikes = [self.shock_returns(day, 3)["ivv"] for day, bps in events.items() if bps > 0]
+        cuts = [self.shock_returns(day, 3)["ief"] for day, bps in events.items() if bps < 0]
+        self.assertAlmostEqual(lab["comparison"][0]["through_window"]["ivv"], float(pd.Series(hikes).median()), places=12)
+        self.assertAlmostEqual(lab["comparison"][1]["through_window"]["ief"], float(pd.Series(cuts).median()), places=12)
+        self.assertEqual(self.client.get("/api/markets/shock?announcement=2022-06-16").status_code, 422)
+        self.assertEqual(self.client.get("/api/markets/shock?window=0").status_code, 422)
+        self.assertEqual(self.client.get("/api/markets/shock?window=6").status_code, 422)
 
     def test_watchlist_neutral_stress_changes_nothing(self):
         data = self.get("/api/watchlist?tickers=ALP,BET")
